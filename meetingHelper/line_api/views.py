@@ -1,6 +1,7 @@
 from django.shortcuts import render, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 import random, json, urllib.request
+import base64, hashlib, hmac
 from .util.message_handle_supporter import *
 from .models import Member, System
 from django.conf import settings
@@ -89,12 +90,30 @@ def send_auth_info(request):
     messages.error(request, '委員長のLINEに認証情報を送信しました')
     return redirect("/meeting_helper_access_site/login/")
 
+# リクエストがLINEプラットフォームから送られたものか検証する
+# X-Line-Signature = Base64(HMAC-SHA256(チャネルシークレット, リクエストボディ))
+def is_valid_signature(request):
+
+    channel_secret = settings.LINE_CHANNEL_SECRET
+    if not channel_secret:
+        print("LINE_CHANNEL_SECRET is not set")
+        return False
+
+    signature = request.headers.get("X-Line-Signature", "")
+    digest = hmac.new(channel_secret.encode("utf-8"), request.body, hashlib.sha256).digest()
+    expected_signature = base64.b64encode(digest).decode("utf-8")
+
+    return hmac.compare_digest(signature, expected_signature)
+
 @csrf_exempt
 def message_handler(request):
 
     system = get_current_system()
 
     if request.method == 'POST':
+
+        if not is_valid_signature(request):
+            return HttpResponse(status=400)
 
         request = json.loads(request.body.decode('utf-8'))
         event = request['events'][0]
