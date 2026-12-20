@@ -8,15 +8,19 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-+u-m=rpl6xc4@6gwe042z+qqcde@h57cuoepby_bw*#7u+4%u%"
-
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # .envがあれば読み込む(本番環境では.envを置かず、環境変数を直接設定する)
 # 既に設定されている環境変数は上書きしない
 from dotenv import load_dotenv
 load_dotenv(BASE_DIR / '.env')
+
+# SECURITY WARNING: keep the secret key used in production secret!
+# 環境変数 DJANGO_SECRET_KEY から読み込む(未設定なら起動しない)
+SECRET_KEY = os.getenv('DJANGO_SECRET_KEY')
+if not SECRET_KEY:
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured("環境変数 DJANGO_SECRET_KEY が設定されていません")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # 環境変数 DJANGO_DEBUG=True のときのみ有効にする(未設定なら本番を想定して無効)
