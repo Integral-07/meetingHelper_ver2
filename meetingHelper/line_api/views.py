@@ -3,6 +3,7 @@ from django.views.decorators.csrf import csrf_exempt
 import random, json, urllib.request
 import base64, hashlib, hmac
 from .util.message_handle_supporter import *
+from .util.request_info import getClientIp, getRegion, getBrowser, getRequestedTime
 from .models import Member, System
 from django.conf import settings
 from django.shortcuts import redirect
@@ -68,12 +69,19 @@ def send_auth_info(request):
     access_password = settings.USER_PASSWORD
     URL_MANUAL_AUTHORITY = os.getenv('URL_MANUAL_AUTHORITY')
 
+    # 送信要求元の情報
+    client_ip = getClientIp(request)
+    region = getRegion(client_ip)
+    browser = getBrowser(request)
+    requested_time = getRequestedTime()
+    print(f"send_auth_info requested: ip={client_ip}, x_forwarded_for={request.META.get('HTTP_X_FORWARDED_FOR', '')}, user_agent={request.META.get('HTTP_USER_AGENT', '')}")
+
     body = {
         "to": chief_id,
         "messages": [
             {
                 "type": "text",
-                "text": f"部会ヘルパーのアクセスサイトからIDとパスワードの送信要求がありました. 身に覚えがない場合は無視してください.\n\n[認証情報]\nID : {access_id}\nPassword : {access_password}\n\n認証情報付き説明書\n{URL_MANUAL_AUTHORITY}"
+                "text": f"部会ヘルパーのアクセスサイトからIDとパスワードの送信要求がありました. 身に覚えがない場合は無視してください.\n\n[要求元]\n日時 : {requested_time}\n地域 : {region}\nIP : {client_ip}\nブラウザ : {browser}\n\n[認証情報]\nID : {access_id}\nPassword : {access_password}\n\n認証情報付き説明書\n{URL_MANUAL_AUTHORITY}"
             }
         ]
     }
