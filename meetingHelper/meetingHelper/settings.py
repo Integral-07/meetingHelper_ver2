@@ -8,21 +8,25 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-+u-m=rpl6xc4@6gwe042z+qqcde@h57cuoepby_bw*#7u+4%u%"
-
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
+# .envがあれば読み込む(本番環境では.envを置かず、環境変数を直接設定する)
+# 既に設定されている環境変数は上書きしない
+from dotenv import load_dotenv
+load_dotenv(BASE_DIR / '.env')
+
+# SECURITY WARNING: keep the secret key used in production secret!
+# 環境変数 DJANGO_SECRET_KEY から読み込む(未設定なら起動しない)
+SECRET_KEY = os.getenv('DJANGO_SECRET_KEY')
+if not SECRET_KEY:
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured("環境変数 DJANGO_SECRET_KEY が設定されていません")
+
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# 環境変数 DJANGO_DEBUG=True のときのみ有効にする(未設定なら本番を想定して無効)
+DEBUG = os.getenv('DJANGO_DEBUG', 'False').lower() in ('true', '1')
 
 ALLOWED_HOSTS = ['127.0.0.1', '.ngrok-free.app','.onrender.com']
-
-# DEBUGがTrueなら.envを読み込む
-if DEBUG:
-    from dotenv import load_dotenv
-    dotenv_path = BASE_DIR / '.env'
-    load_dotenv(dotenv_path)
 
 
 SUPABASE_DB_NAME = os.getenv('SUPABASE_DB_NAME')
@@ -34,6 +38,7 @@ SUPABASE_DB_URL = os.getenv('SUPABASE_URL')
 SUPABASE_DB_API_KEY = os.getenv('SUPABASE_API_KEY')
 
 LINE_CHANNEL_ACCESS_TOKEN = os.getenv('LINE_CHANNEL_ACCESS_TOKEN')
+LINE_CHANNEL_SECRET = os.getenv('LINE_CHANNEL_SECRET')
 
 SUPERUSER_NAME = os.getenv('SUPERUSER_NAME')
 SUPERUSER_EMAIL = os.getenv('SUPERUSER_EMAIL')

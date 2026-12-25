@@ -1,7 +1,9 @@
 from django.shortcuts import render, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 import random, json, urllib.request
+import base64, hashlib, hmac
 from .util.message_handle_supporter import *
+from .util.request_info import getClientIp, getRegion, getBrowser, getRequestedTime
 from .models import Member, System
 from django.conf import settings
 from django.shortcuts import redirect
@@ -67,12 +69,19 @@ def send_auth_info(request):
     access_password = settings.USER_PASSWORD
     URL_MANUAL_AUTHORITY = os.getenv('URL_MANUAL_AUTHORITY')
 
+    # 送信要求元の情報
+    client_ip = getClientIp(request)
+    region = getRegion(client_ip)
+    browser = getBrowser(request)
+    requested_time = getRequestedTime()
+    print(f"send_auth_info requested: ip={client_ip}, x_forwarded_for={request.META.get('HTTP_X_FORWARDED_FOR', '')}, user_agent={request.META.get('HTTP_USER_AGENT', '')}")
+
     body = {
         "to": chief_id,
         "messages": [
             {
                 "type": "text",
-                "text": f"部会ヘルパーのアクセスサイトからIDとパスワードの送信要求がありました. 身に覚えがない場合は無視してください.\n\n[認証情報]\nID : {access_id}\nPassword : {access_password}\n\n認証情報付き説明書\n{URL_MANUAL_AUTHORITY}"
+                "text": f"部会ヘルパーのアクセスサイトからIDとパスワードの送信要求がありました. 身に覚えがない場合は無視してください.\n\n[要求元]\n日時 : {requested_time}\n地域 : {region}\nIP : {client_ip}\nブラウザ : {browser}\n\n[認証情報]\nID : {access_id}\nPassword : {access_password}\n\n認証情報付き説明書\n{URL_MANUAL_AUTHORITY}"
             }
         ]
     }
@@ -89,12 +98,30 @@ def send_auth_info(request):
     messages.error(request, '委員長のLINEに認証情報を送信しました')
     return redirect("/meeting_helper_access_site/login/")
 
+# リクエストがLINEプラットフォームから送られたものか検証する
+# X-Line-Signature = Base64(HMAC-SHA256(チャネルシークレット, リクエストボディ))
+def is_valid_signature(request):
+
+    channel_secret = settings.LINE_CHANNEL_SECRET
+    if not channel_secret:
+        print("LINE_CHANNEL_SECRET is not set")
+        return False
+
+    signature = request.headers.get("X-Line-Signature", "")
+    digest = hmac.new(channel_secret.encode("utf-8"), request.body, hashlib.sha256).digest()
+    expected_signature = base64.b64encode(digest).decode("utf-8")
+
+    return hmac.compare_digest(signature, expected_signature)
+
 @csrf_exempt
 def message_handler(request):
 
     system = get_current_system()
 
     if request.method == 'POST':
+
+        if not is_valid_signature(request):
+            return HttpResponse(status=400)
 
         request = json.loads(request.body.decode('utf-8'))
         event = request['events'][0]
